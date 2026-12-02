@@ -25,6 +25,7 @@ from core.audio_recorder import AudioRecorder
 from core.sound_player import SoundPlayer
 from core.text_injector import TextInjector
 from core.text_processor import TextProcessor
+from core.vocabulary import VocabularyHints
 from core.hotkey_manager import DualHotkeyManager
 from ui.overlay_window import (
     OverlayWindow, STATE_RECORDING, STATE_RECOGNIZING,
@@ -56,6 +57,7 @@ class WorkerThread(QThread):
 
     _MIN_SPEECH_BEFORE_FLUSH = 0.5   # seconds of speech required before allowing flush
     _MAX_SILENCE_FORCE_FLUSH = 3.0   # seconds of continuous silence to force-flush
+    _VOCABULARY_RETRY_MAX_SECONDS = 2.0
 
     def __init__(self, recorder: AudioRecorder, asr: ASRBase | None,
                  injector: TextInjector, settings: SettingsManager,
@@ -78,7 +80,7 @@ class WorkerThread(QThread):
             remove_fillers=settings.get("text_processing", "remove_fillers", default=True),
             smart_punctuation=settings.get("text_processing", "smart_punctuation", default=True),
         )
-        self._hotword_context: str = ""
+        self.vocabulary = VocabularyHints()
         self._progressive: bool = False
         self._silence_duration: float = 0.8
         self._vad = None  # SileroVAD instance, set by MoShengApp
@@ -96,14 +98,6 @@ class WorkerThread(QThread):
     def text_processor(self) -> TextProcessor:
         return self._text_processor
 
-
-    @property
-    def hotword_context(self) -> str:
-        return self._hotword_context
-
-    @hotword_context.setter
-    def hotword_context(self, value: str) -> None:
-        self._hotword_context = value
 
     @property
     def progressive(self) -> bool:
@@ -360,15 +354,19 @@ class WorkerThread(QThread):
             self._emit_for_session(session, STATE_RECOGNIZING, "")
 
         try:
-            text = self._asr.transcribe(audio, self._recorder.sample_rate,
-                                          context=self._hotword_context)
+            sample_rate = self._recorder.sample_rate
+            audio_duration = len(audio) / sample_rate
+            vocabulary = self.vocabulary
+            text = self._asr.transcribe(audio, sample_rate, context=vocabulary.context)
+            if audio_duration <= self._VOCABULARY_RETRY_MAX_SECONDS and vocabulary.is_whole_list(text):
+                logger.info("Short transcript matched the vocabulary list; retrying without hints (%.3fs)", audio_duration)
+                text = self._asr.transcribe(audio, sample_rate, context="")
             text = (self._text_processor.process(text) if use_deferred_period
                     else self._text_processor.process_simple(text))
 
             # Quality filter: reject single-char garbage from short audio
-            audio_duration = len(audio) / self._recorder.sample_rate
             if (self._text_processor.meaningful_length(text) <= 1
-                    and audio_duration < 1.0):
+                    and audio_duration < 1.0 and not vocabulary.contains_term(text)):
                 logger.debug("Quality filter: rejected '%s' (%.2fs audio)", text, audio_duration)
                 return STATE_ERROR, tr("worker.no_content")
 
@@ -486,7 +484,7 @@ class MoShengApp(QObject):
         self._worker.drained.connect(self._release_models)
         self._worker.state_changed.connect(self._on_state_changed,
                                             Qt.ConnectionType.QueuedConnection)
-        self._worker.hotword_context = self._build_hotword_context()
+        self._worker.vocabulary = self._load_vocabulary()
         self._worker.progressive = settings.get("hotkey", "progressive", default=False)
         self._worker.silence_duration = settings.get("hotkey", "silence_duration", default=0.8)
 
@@ -840,7 +838,7 @@ class MoShengApp(QObject):
             self._vad = None
             self._worker._vad = None
             logger.info("VAD unloaded (progressive disabled)")
-        self._worker.hotword_context = self._build_hotword_context()
+        self._worker.vocabulary = self._load_vocabulary()
 
         self._sound_player.style = self._settings.get("output", "sound_style", default="bell")
 
@@ -946,20 +944,18 @@ class MoShengApp(QObject):
             self._worker.speaker_verifier = None
             self._worker.verifier_error = tr("worker.enroll_first")
 
-    def _build_hotword_context(self) -> str:
+    def _load_vocabulary(self) -> VocabularyHints:
         enabled = self._settings.get("vocabulary", "enabled", default=True)
         if not enabled:
-            return ""
+            return VocabularyHints()
         from config import VOCABULARY_FILE
         try:
             with open(VOCABULARY_FILE, encoding="utf-8-sig") as f:
                 words = [line.strip() for line in f
                          if line.strip() and not line.startswith("#")]
         except FileNotFoundError:
-            return ""
-        if not words:
-            return ""
-        return ", ".join(words)
+            return VocabularyHints()
+        return VocabularyHints(words)
 
     # ---- Hook health ----
 

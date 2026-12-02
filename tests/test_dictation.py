@@ -245,6 +245,63 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._flush_and_inject(self.audio[:10]), ("error", tr("worker.too_short")))
         self.assertEqual(self.worker._flush_and_inject(self.audio), ("error", tr("worker.no_content")))
 
+    def test_short_whole_vocabulary_result_is_retried_before_paste(self):
+        from core.vocabulary import VocabularyHints
+        words = ["墨声", "Qwen", "星河实验室"]
+        hints = VocabularyHints(words)
+        self.worker.vocabulary = hints
+        clip = self.audio[:9984]
+        for progressive in (False, True):
+            with self.subTest(progressive=progressive):
+                self.engine.transcribe.reset_mock()
+                self.injector.reset_mock()
+                self.engine.transcribe.side_effect = ["墨声，ＱＷＥＮ、星河实验室。", "星河实验室"]
+                result = self.worker._flush_and_inject(clip, not progressive, progressive)
+                self.assertEqual(result, ("result", "星河实验室"))
+                calls = self.engine.transcribe.call_args_list
+                self.assertEqual([c.kwargs["context"] for c in calls], [hints.context, ""])
+                for c in calls:
+                    self.assertIs(c.args[0], clip)
+                    self.assertEqual(c.args[1], 16000)
+                self.assertEqual(len(self.injector.method_calls), 1)
+                self.assertEqual(self.injector.method_calls[0].args, ("星河实验室",))
+
+    def test_short_retry_does_not_paste_the_echo_on_empty_result_or_error(self):
+        from core.vocabulary import VocabularyHints
+        self.worker.vocabulary = VocabularyHints(["Alpha", "Beta"])
+        for second in ("", RuntimeError("offline")):
+            with self.subTest(second=second):
+                self.engine.transcribe.reset_mock()
+                self.engine.transcribe.side_effect = ["Alpha, Beta.", second]
+                with self.assertLogs("ui.app", level="INFO"):
+                    self.assertEqual(self.worker._flush_and_inject(self.audio[:9984])[0], "error")
+                self.assertEqual(self.engine.transcribe.call_count, 2)
+                self.injector.inject_text.assert_not_called()
+
+    def test_individual_term_and_long_or_partial_lists_keep_hints(self):
+        from core.vocabulary import VocabularyHints
+        for words, text, seconds in [
+            (["铱", "Beta"], "铱。", 0.624),
+            (["Project, Inc."], "Project, Inc.", 0.624),
+            (["Alpha", "Beta", "Gamma"], "Alpha, Beta", 0.624),
+            (["Alpha", "Beta"], "Alpha, Beta", 2.1),
+        ]:
+            with self.subTest(text=text):
+                self.worker.vocabulary = VocabularyHints(words)
+                self.engine.transcribe.reset_mock()
+                self.engine.transcribe.return_value = text
+                audio = np.ones(int(seconds * 16000), dtype=np.float32)
+                self.assertEqual(self.worker._flush_and_inject(audio)[0], "result")
+                self.engine.transcribe.assert_called_once_with(audio, 16000, context=", ".join(words))
+
+    def test_only_a_near_complete_ordered_list_can_match(self):
+        from core.vocabulary import VocabularyHints
+        hints = VocabularyHints(["墨声输入法", "C++", "星河实验室"])
+        self.assertTrue(hints.is_whole_list("墨声输入法，C++，星合实验室。"))
+        self.assertFalse(hints.is_whole_list("星河实验室、墨声输入法、C++"))
+        self.assertFalse(hints.is_whole_list("我使用墨声输入法，C++，星河实验室。"))
+        self.assertFalse(VocabularyHints(["墨声", "墨声"]).is_whole_list("墨声"))
+
     def test_clipboard_failure_never_pastes_or_reports_success(self):
         from core.text_injector import TextInjector
         from i18n import tr

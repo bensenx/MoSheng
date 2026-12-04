@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.2 (2026-12-03) · Windows
+
+- If a recording of up to two seconds produces the entire custom vocabulary, MoSheng retries once without hints before inserting text. Individual terms still use vocabulary hints.
+
 ## v1.4.1 (2026-11-21) · Windows
 
 - Start in the tray at Windows sign-in and keep the splash screen for manual launches. Existing MoSheng startup entries are updated when the new version is opened. [#4](https://github.com/bensenx/MoSheng/issues/4)

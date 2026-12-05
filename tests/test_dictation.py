@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QStackedWidget
 
 from core.audio_recorder import AudioRecorder
@@ -27,8 +27,8 @@ def setUpModule():
     unittest.addModuleCleanup(env.stop)
     global app
     app = QApplication.instance() or QApplication([])
-    from ui.styles import FLUENT_DARK_STYLESHEET
-    app.setStyleSheet(FLUENT_DARK_STYLESHEET)
+    from ui.styles import INK_STYLESHEET
+    app.setStyleSheet(INK_STYLESHEET)
 
 
 class RecorderTests(unittest.TestCase):
@@ -319,6 +319,27 @@ class WorkerTests(unittest.TestCase):
 
 
 class ReadinessTests(unittest.TestCase):
+    def test_loading_window_can_restore_or_finish_while_minimized(self):
+        from PySide6.QtWidgets import QToolButton
+        from ui.splash_screen import SplashScreen
+
+        splash = SplashScreen()
+        self.addCleanup(splash.close)
+        splash.show()
+        button = splash.findChild(QToolButton)
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        splash.set_status("Downloading 65%")
+        app.processEvents()
+        self.assertTrue(splash.isMinimized())
+        splash.showNormal()
+        self.assertTrue(splash.isVisible())
+        self.assertFalse(splash.isMinimized())
+        self.assertEqual(splash._status_label.text(), "Downloading 65%")
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        splash.finish()
+        app.processEvents()
+        self.assertFalse(splash.isVisible())
+
     @unittest.skipUnless(sys.platform == "win32", "Windows login startup")
     def test_both_startup_modes_attach_the_warmed_model_after_download(self):
         import main
@@ -744,7 +765,7 @@ class OverlayTests(unittest.TestCase):
         locate = self.enterContext(patch("ui.input_mode_badge.badge_anchor", return_value=anchor))
         try:
             badge.set_enabled(True)
-            for focus, mode, visible in ((1, "EN", True), (1, "中", True),
+            for focus, mode, visible in ((1, "EN", True), (1, "英", True), (1, "中", True),
                                          (2, "中", True), (2, None, False)):
                 state[0] = (focus, mode, None)
                 read.clear()
@@ -785,10 +806,79 @@ class OverlayTests(unittest.TestCase):
             badge.set_enabled(False)
             self.assertFalse(badge.isVisible())
             self.assertIsNone(badge._watcher)
-            self.assertFalse(badge._blink.isActive())
+            self.assertFalse(badge._background_timer.isActive())
         finally:
             badge.set_enabled(False)
             badge.close()
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows IME")
+    def test_window_corner_badge_expires_and_yields_to_the_caret(self):
+        from core.windows_input_mode import BadgeAnchor
+        from ui.input_mode_badge import InputModeBadge
+
+        badge = InputModeBadge()
+        self.addCleanup(badge.close)
+        screen = app.primaryScreen()
+        origin = screen.geometry().topLeft().toTuple()
+        corner = BadgeAnchor(origin, (240, 160), None)
+        badge.display("英", corner)
+        self.assertTrue(badge.isVisible())
+        self.assertTrue(screen.availableGeometry().contains(badge.geometry()))
+        self.assertEqual(badge.size().toTuple(), (20, 20))
+        self.assertTrue(QSignalSpy(badge._corner_timeout.timeout).wait(2500))
+        self.assertFalse(badge.isVisible())
+        badge.display("EN", corner)
+        self.assertTrue(badge.isVisible())
+        badge.display("中", BadgeAnchor(origin, (90, 80), 20))
+        self.assertFalse(badge._corner_timeout.isActive())
+        self.assertEqual(badge.size().toTuple(), (16, 16))
+        self.assertTrue(badge.isVisible())
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows IME")
+    def test_feibai_english_modes_share_silhouette_and_differ_in_lightness(self):
+        from core.windows_input_mode import BadgeAnchor
+        from ui.input_mode_badge import InputModeBadge
+
+        badge = InputModeBadge()
+        self.addCleanup(badge.close)
+        anchor = BadgeAnchor(app.primaryScreen().geometry().topLeft().toTuple(), (100, 100), 20)
+        for dark, expected in ((False, ("#34204e", "#078878")), (True, ("#9174b0", "#b6ffeb"))):
+            with patch("ui.input_mode_badge._is_dark_at", return_value=dark):
+                masks = []
+                for mode in ("中", "英", "EN"):
+                    badge.display(mode, anchor)
+                    badge._refresh_ink()
+                    image = badge.grab().toImage()
+                    pixels = [image.pixelColor(x, y) for y in range(image.height())
+                              for x in range(image.width())]
+                    masks.append([p.alpha() for p in pixels])
+                    self.assertTrue(any(p.alpha() == 0 for p in pixels))
+                    self.assertIn(expected[mode == "EN"], {p.name() for p in pixels if p.alpha() == 255})
+                self.assertNotEqual(masks[0], masks[1])
+                self.assertEqual(masks[1], masks[2])
+
+    def test_recorded_peak_moves_right_and_new_session_starts_silent(self):
+        from ui.overlay_window import OverlayWindow
+        recorder = SimpleNamespace(current_rms=0.2)
+        overlay = OverlayWindow(recorder=recorder)
+        self.addCleanup(overlay.close)
+        with patch("ui.overlay_window.time.monotonic", return_value=10.0) as clock:
+            overlay.set_state("recording")
+            self.assertEqual(overlay._levels, [1] + [0] * 32)
+            recorder.current_rms = 0.0
+            clock.return_value += 4.5 / 24
+            overlay._on_frame()
+            self.assertEqual(overlay._levels.index(1), 4)
+            self.assertAlmostEqual(overlay._root.property("phase"), 0.5)
+            clock.return_value += 2
+            overlay._on_frame()
+            self.assertFalse(any(overlay._levels))
+            self.assertEqual(overlay._root.property("phase"), 0)
+            overlay.set_state("recognizing")
+            self.assertFalse(overlay._frame_timer.isActive())
+            self.assertFalse(overlay._root.property("showMeter"))
+            overlay.set_state("recording")
+            self.assertFalse(any(overlay._levels))
 
     def test_localized_statuses_and_hidden_meter(self):
         from i18n import set_language, tr

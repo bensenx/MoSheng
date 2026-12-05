@@ -60,12 +60,11 @@ def build_launcher():
         "--onefile",
         "--noconsole",
         "--name=MoSheng",
+        "--icon", icon_path,
         "--distpath", DIST_DIR,
         "--workpath", os.path.join(ROOT, "build"),
         "--specpath", ROOT,
     ]
-    if os.path.isfile(icon_path):
-        cmd.extend(["--icon", icon_path])
     cmd.append(launcher_py)
 
     subprocess.run(cmd, check=True, cwd=ROOT)

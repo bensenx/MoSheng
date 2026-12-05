@@ -1,4 +1,4 @@
-"""Prism settings window for input, recognition and app preferences."""
+"""Ink settings window for input, recognition and app preferences."""
 
 import logging
 from pathlib import Path
@@ -8,7 +8,6 @@ import os
 import sys
 
 from PySide6.QtCore import Qt, Slot
-from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QMessageBox,
     QHBoxLayout, QLabel, QPushButton,
@@ -20,7 +19,7 @@ from utils.autostart import is_autostart_enabled, set_autostart
 from i18n import tr, get_language, SUPPORTED_LANGUAGES
 from settings_manager import SettingsManager
 from ui.styles import (
-    IconGroupBox, PrismHeader, ToggleSwitch, style_title_bar,
+    IconGroupBox, InkHeader, ToggleSwitch, style_title_bar,
 )
 
 logger = logging.getLogger(__name__)
@@ -53,12 +52,6 @@ class SettingsWindow(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setObjectName("settingsRoot")
 
-        for ext in ("ico", "png"):
-            icon_path = os.path.join(ASSETS_DIR, f"icon.{ext}")
-            if os.path.isfile(icon_path):
-                self.setWindowIcon(QIcon(icon_path))
-                break
-
         self._build_ui()
         self.setMinimumHeight(400)
         self.setMaximumHeight(800)
@@ -87,7 +80,7 @@ class SettingsWindow(QDialog):
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
-        main_layout.addWidget(PrismHeader(tr("tray.settings")))
+        main_layout.addWidget(InkHeader(tr("tray.settings")))
         body = QVBoxLayout()
         body.setContentsMargins(22, 12, 22, 16)
         body.setSpacing(12)
@@ -410,6 +403,7 @@ class SettingsWindow(QDialog):
 
     # --- Progressive toggle ---
 
+    @Slot(bool)
     def _on_progressive_toggled(self, checked: bool) -> None:
         self._progressive_opts.setVisible(checked)
 
@@ -431,6 +425,7 @@ class SettingsWindow(QDialog):
             return tr("settings.enrolled")
         return tr("settings.not_enrolled")
 
+    @Slot()
     def _open_enrollment(self) -> None:
         from ui.enrollment_dialog import EnrollmentDialog
         dialog = EnrollmentDialog(self._settings, parent=self)
@@ -569,6 +564,7 @@ class SettingsWindow(QDialog):
         except FileNotFoundError:
             return 0
 
+    @Slot()
     def _open_vocab_file(self) -> None:
         if not os.path.isfile(VOCABULARY_FILE):
             os.makedirs(os.path.dirname(VOCABULARY_FILE), exist_ok=True)
@@ -585,6 +581,7 @@ class SettingsWindow(QDialog):
 
     # --- Save / Cancel ---
 
+    @Slot()
     def _on_save_click(self) -> None:
         self._cancel_capture()
         lang_changed = False

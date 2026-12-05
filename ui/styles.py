@@ -1,14 +1,14 @@
-"""Prism palette, native widget styles, and shared interface artwork."""
+"""Paper and ink palette, native widget styles, and the MoSheng wordmark."""
 
 import os
 import sys
 
 from PySide6.QtCore import (
-    Property, QEasingCurve, QPropertyAnimation, QRect, QRectF,
+    Property, QEasingCurve, QPropertyAnimation, QRect,
     QSize, Qt,
 )
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QCheckBox, QGroupBox, QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QCheckBox, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 if sys.platform == "win32":
     import ctypes
@@ -18,21 +18,20 @@ from config import ASSETS_DIR
 _ASSET_URL = ASSETS_DIR.replace(os.sep, "/")
 
 # ---------------------------------------------------------------------------
-# Prism palette
-COLOR_BASE_SOLID = "#171521"
-COLOR_HEADER = "#211b33"
-COLOR_SURFACE = "#241f32"
-COLOR_FIELD = "#302a40"
-COLOR_SURFACE_HOVER = "#433950"
-COLOR_SURFACE_ACTIVE = "#382d49"
-COLOR_ACCENT = "#b6a4ff"
-COLOR_ACCENT_HOVER = "#cabaff"
-COLOR_PINK = "#fd92b5"
-COLOR_RESULT = "#6be4d9"
-COLOR_TEXT = "#f7f2ff"
-COLOR_TEXT_SECONDARY = "#c2b7d3"
-COLOR_BORDER = "#44394f"
-COLOR_BORDER_HOVER = "#71617e"
+# Paper and ink palette
+COLOR_BASE_SOLID = "#F6F3ED"
+COLOR_HEADER = "#FBF9F4"
+COLOR_SURFACE = "#FFFDFA"
+COLOR_FIELD = "#F4F0EB"
+COLOR_SURFACE_HOVER = "#EBE4ED"
+COLOR_SURFACE_ACTIVE = "#E5DBE8"
+COLOR_ACCENT = "#594466"
+COLOR_ACCENT_HOVER = "#6C537C"
+COLOR_RESULT = "#24685D"
+COLOR_TEXT = "#28252C"
+COLOR_TEXT_SECONDARY = "#665F69"
+COLOR_BORDER = "#D7D0C9"
+COLOR_BORDER_HOVER = "#978895"
 COLOR_BORDER_FOCUS = COLOR_ACCENT
 
 # ---------------------------------------------------------------------------
@@ -48,41 +47,47 @@ else:
 # ---------------------------------------------------------------------------
 
 def style_title_bar(widget: QWidget) -> None:
-    """Use the system window controls on a matching dark Windows caption."""
+    """Use the system window controls on a matching paper-colored Windows caption."""
     if sys.platform == "win32":
         color = QColor(COLOR_HEADER)
         hwnd = ctypes.c_void_p(int(widget.winId()))
-        for attribute, value in ((20, 1), (35, color.red() | color.green() << 8 | color.blue() << 16)):
+        for attribute, value in ((20, 0), (35, color.red() | color.green() << 8 | color.blue() << 16)):
             setting = ctypes.c_int(value)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(setting), 4)
 
 
-class PrismHeader(QWidget):
-    """Title and static voice ribbon shared by Settings and startup."""
-    def __init__(self, title: str, compact: bool = False):
-        super().__init__()
-        self._ribbon = QPixmap(os.path.join(ASSETS_DIR, "prism-ribbon.png"))
-        self.setFixedHeight(66 if compact else 102)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(18 if compact else 24, 0, 0, 0)
-        label = QLabel(title)
-        label.setStyleSheet(f"font-size: {26 if compact else 36}px; font-weight: 700;")
-        layout.addWidget(label)
-        layout.addStretch()
+class InkHeader(QWidget):
+    """The shared inkblock signature for the splash and settings windows."""
 
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.fillRect(self.rect(), QColor(COLOR_HEADER))
-        if not self._ribbon.isNull():
-            width = self.width() * 0.50
-            height = width * self._ribbon.height() / self._ribbon.width()
-            rect = QRectF(self.width() - width - 13, (self.height() - height) / 2, width, height)
-            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            p.drawPixmap(rect, self._ribbon, QRectF(self._ribbon.rect()))
-        p.end()
+    def __init__(self, title: str = "", parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(80 if title else 84)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(24 if title else 0, 0, 24 if title else 0, 0)
+        row.setSpacing(14)
+        mark = QLabel()
+        size = 44 if title else 58
+        mark.setPixmap(QIcon(os.path.join(ASSETS_DIR, "inkblock.png")).pixmap(
+            QSize(size, size), self.devicePixelRatioF()))
+        row.addWidget(mark)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        chinese = QLabel("墨声")
+        chinese.setStyleSheet('font-family: "Songti SC", "SimSun", serif; font-size: 30px;')
+        latin = QLabel("MoSheng")
+        latin.setStyleSheet(f'font-family: Georgia, serif; font-size: 13px; color: {COLOR_TEXT_SECONDARY};')
+        names.addWidget(chinese)
+        names.addWidget(latin)
+        row.addLayout(names)
+        row.addStretch()
+        if title:
+            heading = QLabel(title)
+            heading.setStyleSheet(f"color: {COLOR_TEXT_SECONDARY}; font-size: 16px; font-weight: 600;")
+            row.addWidget(heading)
 
 
-FLUENT_DARK_STYLESHEET = f"""
+INK_STYLESHEET = f"""
 /* ---- Global ---- */
 * {{
     font-family: {FONT_FAMILY};
@@ -116,7 +121,7 @@ QTabBar::tab {{
     padding: 6px 12px; margin: 3px; border-radius: 7px;
     border: 1px solid transparent;
 }}
-QTabBar::tab:selected {{ background: #51446e; color: {COLOR_TEXT}; }}
+QTabBar::tab:selected {{ background: {COLOR_TEXT}; color: #FFFDFA; }}
 QTabBar::tab:hover:!selected {{ background: {COLOR_SURFACE_HOVER}; }}
 QTabBar::tab:selected:focus, QPushButton:focus {{ border: 1px solid {COLOR_ACCENT}; }}
 QSpinBox, QDoubleSpinBox {{
@@ -179,7 +184,7 @@ QPushButton:pressed {{
 QPushButton#primaryButton {{
     background-color: {COLOR_ACCENT};
     border: 1px solid {COLOR_ACCENT};
-    color: #201637;
+    color: #FFFBF8;
     font-weight: 600;
 }}
 QPushButton#primaryButton:hover {{
@@ -187,14 +192,14 @@ QPushButton#primaryButton:hover {{
     border: 1px solid {COLOR_ACCENT_HOVER};
 }}
 QPushButton#primaryButton:pressed {{
-    background-color: #a18be8;
+    background-color: #47364F;
 }}
 
 /* Danger button (hotkey capture) */
 QPushButton#dangerButton {{
     background-color: rgba(244, 67, 54, 0.25);
     border: 1px solid rgba(244, 67, 54, 0.4);
-    color: #ff6b6b;
+    color: #942E3A;
 }}
 
 /* ---- QComboBox ---- */
@@ -264,11 +269,11 @@ QRadioButton::indicator {{
     width: 18px;
     height: 18px;
     border-radius: 9px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
+    border: 2px solid {COLOR_BORDER_HOVER};
     background-color: transparent;
 }}
 QRadioButton::indicator:hover {{
-    border: 2px solid rgba(255, 255, 255, 0.45);
+    border: 2px solid {COLOR_ACCENT};
 }}
 QRadioButton::indicator:checked {{
     border: 2px solid {COLOR_ACCENT};
@@ -289,7 +294,7 @@ QListWidget::item {{
     border-radius: 6px;
 }}
 QListWidget::item:selected {{
-    background-color: rgba(91, 127, 255, 0.25);
+    background-color: {COLOR_SURFACE_ACTIVE};
     color: {COLOR_TEXT};
 }}
 QListWidget::item:hover {{
@@ -302,7 +307,7 @@ QScrollBar:vertical {{
     width: 6px;
 }}
 QScrollBar::handle:vertical {{
-    background: rgba(255, 255, 255, 0.15);
+    background: {COLOR_BORDER_HOVER};
     border-radius: 3px;
     min-height: 20px;
 }}
@@ -332,6 +337,9 @@ QMenu::separator {{
     margin: 4px 12px;
 }}
 """
+
+# Older local integrations import this name to follow the application theme.
+FLUENT_DARK_STYLESHEET = INK_STYLESHEET
 
 # ---------------------------------------------------------------------------
 # ToggleSwitch custom widget
@@ -397,8 +405,8 @@ class ToggleSwitch(QCheckBox):
             track_border = QColor(COLOR_ACCENT)
             track_border.setAlphaF(0.6)
         else:
-            track_color = QColor(255, 255, 255, 20)
-            track_border = QColor(255, 255, 255, 40)
+            track_color = QColor("#DCD5D1")
+            track_border = QColor("#9D949B")
 
         p.setBrush(track_color)
         p.setPen(QPen(QColor(COLOR_TEXT), 2) if self.hasFocus() else QPen(track_border, 1))
@@ -413,7 +421,7 @@ class ToggleSwitch(QCheckBox):
         p.setBrush(QColor(0, 0, 0, 40))
         p.drawEllipse(int(knob_x - self.KNOB_RADIUS), int(knob_y - self.KNOB_RADIUS + 1),
                        self.KNOB_RADIUS * 2, self.KNOB_RADIUS * 2)
-        p.setBrush(QColor("#201637" if self.isChecked() else COLOR_TEXT_SECONDARY))
+        p.setBrush(QColor("#FFFBF8" if self.isChecked() else COLOR_TEXT_SECONDARY))
         p.drawEllipse(int(knob_x - self.KNOB_RADIUS), int(knob_y - self.KNOB_RADIUS),
                        self.KNOB_RADIUS * 2, self.KNOB_RADIUS * 2)
 
@@ -433,7 +441,7 @@ class ToggleSwitch(QCheckBox):
 class IconGroupBox(QGroupBox):
     def __init__(self, title: str, icon_name: str, parent: QWidget | None = None):
         super().__init__(title, parent)
-        asset = "icon.ico" if icon_name == "microphone" else f"settings/{icon_name}.svg"
+        asset = "inkblock.png" if icon_name == "microphone" else f"settings/{icon_name}.svg"
         self._section_icon = QIcon(os.path.join(ASSETS_DIR, asset))
 
     def paintEvent(self, event) -> None:

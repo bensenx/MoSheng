@@ -43,6 +43,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "模型下载失败:\n{error}",
         "en": "Model download failed:\n{error}",
     },
+    "splash.minimize": {"en": "Minimize", "zh": "最小化"},
     "splash.downloading_model": {
         "zh": "正在下载模型 {name}...",
         "en": "Downloading model {name}...",
@@ -284,8 +285,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "Show status overlay",
     },
     "settings.input_mode_badge": {
-        "zh": "在输入光标旁显示中英文状态",
-        "en": "Show 中 / EN at cursor",
+        "zh": "显示输入模式指示器",
+        "en": "Show input mode indicator",
     },
     "settings.restore_clipboard": {
         "zh": "粘贴后恢复剪贴板",

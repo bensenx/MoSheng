@@ -326,8 +326,9 @@ class InputModeTests(unittest.TestCase):
         self.enterContext(patch.object(ime.win32gui, "GetWindowRect", return_value=(-300, 50, 0, 500)))
         foreground = self.enterContext(patch.object(ime.win32gui, "GetForegroundWindow", return_value=11))
         self.enterContext(patch.object(ime.win32api, "MonitorFromPoint", return_value=3))
+        monitor_for_window = self.enterContext(patch.object(ime.win32api, "MonitorFromWindow", return_value=3))
         self.enterContext(patch.object(ime.win32api, "GetMonitorInfo", return_value={
-            "Monitor": (-800, 0, 0, 600), "Device": "display2"}))
+            "Monitor": (-800, 0, 0, 600), "Work": (-800, 0, 0, 480)}))
         native = self.enterContext(patch.object(ime, "_caret_point", return_value=(-280, 90, 18)))
         automation = Mock()
         self.assertEqual(ime.badge_anchor(info, automation), ime.BadgeAnchor((-800, 0), (520, 90), 18))
@@ -340,7 +341,25 @@ class InputModeTests(unittest.TestCase):
         self.assertIsNone(ime.badge_anchor(info, automation))
         foreground.return_value = 11
         automation.point.return_value = None
+        self.assertEqual(ime.badge_anchor(info, automation), ime.BadgeAnchor((-800, 0), (800, 480), None))
+        monitor_for_window.assert_called_once_with(11, ime.win32con.MONITOR_DEFAULTTONULL)
+        foreground.return_value = 12
         self.assertIsNone(ime.badge_anchor(info, automation))
+        foreground.return_value = 11
+        monitor_for_window.return_value = None
+        self.assertIsNone(ime.badge_anchor(info, automation))
+
+    def test_active_window_supplies_mode_without_a_focused_child(self):
+        from core import windows_input_mode as ime
+
+        def only_active_window(thread, info):
+            info._obj.hwndActive = 123
+            return True
+
+        self.enterContext(patch.object(ime.user32, "GetGUIThreadInfo", side_effect=only_active_window))
+        query = self.enterContext(patch.object(ime, "window_mode", return_value="英"))
+        self.assertEqual(ime.focused_mode()[:2], (123, "英"))
+        query.assert_called_once_with(123)
 
     def test_keyboard_layout_and_chinese_ime_submodes(self):
         from core import windows_input_mode as ime
@@ -350,15 +369,15 @@ class InputModeTests(unittest.TestCase):
         query = self.enterContext(patch.object(ime, "_ime_value"))
         for hkl, values, expected in (
             (0x0409, [], "EN"), (0x0809, [], "EN"), (0x0411, [], None),
-            (0x0804, [1, 1025], "中"), (0x0804, [1, 1024], "EN"),
-            (0x0404, [0], "EN"), (0x0804, [None], None), (0x0804, [1, None], None),
+            (0x0804, [1, 1025], "中"), (0x0804, [1, 1024], "英"),
+            (0x0404, [0], "英"), (0x0804, [None], "中?"), (0x0804, [1, None], "中?"),
         ):
             with self.subTest(layout=hkl, values=values):
                 layout.return_value = hkl
                 query.side_effect = values
                 self.assertEqual(ime.window_mode(1), expected)
         window.return_value = 0
-        self.assertIsNone(ime.window_mode(1))
+        self.assertEqual(ime.window_mode(1), "中?")
 
     def test_native_ime_message_accepts_zero_and_rejects_missing_window(self):
         from core import windows_input_mode as ime

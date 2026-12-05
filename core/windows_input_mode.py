@@ -20,8 +20,6 @@ class GUIThreadInfo(ctypes.Structure):
 
 user32 = ctypes.WinDLL("user32")
 imm32 = ctypes.WinDLL("imm32")
-user32.GetCaretBlinkTime.argtypes = []
-user32.GetCaretBlinkTime.restype = w.UINT
 user32.GetGUIThreadInfo.argtypes = [w.DWORD, ctypes.POINTER(GUIThreadInfo)]
 user32.GetGUIThreadInfo.restype = w.BOOL
 imm32.ImmGetDefaultIMEWnd.argtypes = [w.HWND]
@@ -63,25 +61,23 @@ def window_mode(focus: int) -> str | None:
     if language != 0x04:  # LANG_CHINESE
         return None
     ime = imm32.ImmGetDefaultIMEWnd(focus)
-    if not ime:
-        return None
-    opened = _ime_value(ime, IMC_GETOPENSTATUS)
+    opened = _ime_value(ime, IMC_GETOPENSTATUS) if ime else None
     if opened is None:
-        return None
+        return "中?"
     if not opened:
-        return "EN"
+        return "英"
     conversion = _ime_value(ime, IMC_GETCONVERSIONMODE)
     if conversion is None:
-        return None
-    return "中" if conversion & IME_CMODE_NATIVE else "EN"
+        return "中?"
+    return "中" if conversion & IME_CMODE_NATIVE else "英"
 
 
 @dataclass(frozen=True)
 class BadgeAnchor:
     monitor_origin: tuple[int, int]
-    # Physical pixels from this monitor's origin, at the foot of the caret.
-    caret: tuple[int, int]
-    height: int
+    # Monitor-relative physical pixels: caret foot or visible window's bottom right.
+    position: tuple[int, int]
+    caret_height: int | None
 
 
 def _caret_point(info: GUIThreadInfo) -> tuple[int, int, int] | None:
@@ -109,9 +105,11 @@ def _caret_point(info: GUIThreadInfo) -> tuple[int, int, int] | None:
 def focused_mode() -> tuple[int, str | None, GUIThreadInfo]:
     info = GUIThreadInfo()
     info.cbSize = ctypes.sizeof(info)
-    if user32.GetGUIThreadInfo(0, ctypes.byref(info)) and info.hwndFocus:
+    if user32.GetGUIThreadInfo(0, ctypes.byref(info)):
+        focus = info.hwndFocus or info.hwndActive
         try:
-            return info.hwndFocus, window_mode(info.hwndFocus), info
+            if focus:
+                return focus, window_mode(focus), info
         except pywintypes.error:
             pass  # The window can close between queries.
     return 0, None, info
@@ -119,7 +117,7 @@ def focused_mode() -> tuple[int, str | None, GUIThreadInfo]:
 
 def badge_anchor(info: GUIThreadInfo, automation) -> BadgeAnchor | None:
     try:
-        if not info.hwndFocus or info.flags & 0x1e:  # Moving a window or navigating menus.
+        if not info.hwndActive or info.flags & 0x1e:  # Moving a window or navigating menus.
             return None
         # Reject stale, offscreen and placeholder coordinates from providers.
         left, top, right, bottom = win32gui.GetWindowRect(info.hwndActive)
@@ -130,13 +128,25 @@ def badge_anchor(info: GUIThreadInfo, automation) -> BadgeAnchor | None:
         point = _caret_point(info)
         if not inside(point):
             point = automation.point()
-        if not inside(point) or win32gui.GetForegroundWindow() != info.hwndActive:
-            return None
-        monitor = win32api.MonitorFromPoint((point[0], point[1] - 1), win32con.MONITOR_DEFAULTTONULL)
+        monitor = None
+        if inside(point):
+            x, y, height = point
+            monitor = win32api.MonitorFromPoint((x, y - 1), win32con.MONITOR_DEFAULTTONULL)
         if not monitor:
+            monitor = win32api.MonitorFromWindow(info.hwndActive, win32con.MONITOR_DEFAULTTONULL)
+            if not monitor:
+                return None
+            display = win32api.GetMonitorInfo(monitor)
+            work_left, work_top, work_right, work_bottom = display["Work"]
+            x, y = min(right, work_right), min(bottom, work_bottom)
+            if x <= max(left, work_left) or y <= max(top, work_top):
+                return None
+            height = None
+        else:
+            display = win32api.GetMonitorInfo(monitor)
+        if win32gui.GetForegroundWindow() != info.hwndActive:
             return None
-        display = win32api.GetMonitorInfo(monitor)
-        left, top, _, _ = display["Monitor"]
-        return BadgeAnchor((left, top), (point[0] - left, point[1] - top), point[2])
+        mx, my, _, _ = display["Monitor"]
+        return BadgeAnchor((mx, my), (x - mx, y - my), height)
     except pywintypes.error:
         return None

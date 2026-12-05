@@ -141,7 +141,7 @@ def main():
     from PySide6.QtCore import QThread, Signal
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
-    from ui.styles import FLUENT_DARK_STYLESHEET
+    from ui.styles import INK_STYLESHEET
     from config import ASSETS_DIR
 
     if sys.platform == "win32":
@@ -150,7 +150,7 @@ def main():
         set_process_identity()
     qt_app = QApplication(sys.argv)
     qt_app.setQuitOnLastWindowClosed(False)
-    qt_app.setStyleSheet(FLUENT_DARK_STYLESHEET)
+    qt_app.setStyleSheet(INK_STYLESHEET)
 
     # Icon: prefer .icns on macOS, .ico on Windows
     icon_exts = ("icns", "png") if sys.platform == "darwin" else ("ico", "png")

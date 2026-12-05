@@ -8,15 +8,12 @@ import threading
 import queue
 import sys
 
-import os
-
 import numpy as np
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot, Qt
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from config import ASSETS_DIR
 from i18n import tr
 
 from settings_manager import SettingsManager
@@ -511,10 +508,7 @@ class MoShengApp(QObject):
             self._injector.hotkey_vks = self._hotkey.hotkey_vks
 
         # System tray
-        self._tray = QSystemTrayIcon()
-        tray_icon = self._load_tray_icon()
-        if tray_icon:
-            self._tray.setIcon(tray_icon)
+        self._tray = QSystemTrayIcon(QApplication.windowIcon())
         self._refresh_readiness()
 
         menu = QMenu()
@@ -749,20 +743,6 @@ class MoShengApp(QObject):
             self._tray.setToolTip(text)
         else:
             self._refresh_readiness()
-
-    # ---- Icons ----
-
-    def _load_tray_icon(self) -> QIcon | None:
-        names = ("icon.icns", "icon.png") if sys.platform == "darwin" else ("icon.ico", "icon.png")
-        if sys.platform == "win32":
-            names = ("tray-microphone.svg", *names)
-        for name in names:
-            path = os.path.join(ASSETS_DIR, name)
-            if os.path.isfile(path):
-                icon = QIcon(path)
-                if not icon.isNull():
-                    return icon
-        return None
 
     # ---- Tray and Dock activation ----
 

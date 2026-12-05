@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.3 (2026-12-05) · Windows
+
+- Settings and the startup window share a paper-colored design and the inkblock microphone logo. The same logo appears in the tray, on the taskbar and on the Windows launcher.
+- The recording overlay shows a right-scrolling waveform made of tapered brush strokes. The Feibai caret indicator uses a brush for Chinese and a pen nib in two colors for the two English input modes.
+- Minimize the startup window while the speech model loads. Restore it from the taskbar to check progress, or leave it minimized and it closes when loading finishes. Windows sign-in still starts MoSheng in the background.
+
 ## v1.4.2 (2026-12-03) · Windows
 
 - If a recording of up to two seconds produces the entire custom vocabulary, MoSheng retries once without hints before inserting text. Individual terms still use vocabulary hints.

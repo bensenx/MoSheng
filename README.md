@@ -39,10 +39,10 @@ Powered by [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). **Runs 100% 
 - 🔒 **Speaker Verification** — SpeechBrain ECAPA-TDNN two-stage verification, responds only to your voice
 - 🔄 **Multiple Models** — Qwen3-ASR-1.7B (accurate) / 0.6B (lightweight), switch in settings
 - 📖 **Custom Vocabulary** — import CSV/TXT word lists to boost recognition of domain terms
-- 🎨 **GPU Shader Overlay** — real-time audio visualization with QML + GLSL fragment shader
-- 🪟 **Native UI** — dark theme with platform-native effects
+- 🎨 **Live recording waveform** — needle-shaped strokes appear beside the inkblock microphone and travel to the right as you speak
+- 🪟 **Native UI** — paper-colored settings and startup windows with an inkblock microphone logo
 - 🌐 **Bilingual** — Chinese / English interface, auto-detected
-- **Windows keyboard mode** — A brief `中` or `EN` badge appears when the focused app’s input mode changes. It uses Windows directly, including the open and conversion modes reported by Chinese IMEs. The badge appears beside the native text caret or in the lower-right corner of that display. Toggle it in **Settings → Preferences → Show 中 / EN badge**.
+- **Windows keyboard mode** — The Feibai caret icon shows a purple brush for Chinese and a purple pen nib for English within a Chinese IME. An English keyboard layout uses the same nib in a lighter teal. The ink adapts to the background. `中?` means the Chinese IME’s mode is unavailable. When an app provides no usable caret, the badge appears briefly in the focused window’s lower-right corner on focus or mode changes. Toggle it in **Settings → Preferences → Show input mode indicator**.
 - 🚀 **Autostart** — one-click startup toggle
 - 📦 **One-click Install** — download, run, done
 
@@ -185,7 +185,7 @@ Full benchmark: [results/benchmark.md](results/benchmark.md)
 | ASR | [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | 1.7B / 0.6B |
 | Speaker Verification | [SpeechBrain ECAPA-TDNN](https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb) | 192-dim embeddings |
 | UI | PySide6 (Qt 6) | Cross-platform |
-| Audio Overlay | QML + GLSL Shader | GPU-rendered visualization |
+| Audio Overlay | Qt Quick Canvas | Right-scrolling microphone levels |
 | GPU | PyTorch (CUDA / MPS) | NVIDIA or Apple Silicon |
 | Package Manager | [UV](https://docs.astral.sh/uv/) | Fast dependency resolution |
 
@@ -208,6 +208,11 @@ hdiutil create -volname MoSheng -srcfolder dist/MoSheng.app -ov -format UDZO dis
 
 ## Changelog
 
+### v1.4.3 · Windows
+
+- Settings, the recording overlay and Windows system icons share the inkblock microphone identity. The recording meter scrolls to the right, and the Feibai caret icon distinguishes three input modes.
+- Minimize the startup window to the taskbar while the model loads. Loading finishes in the background.
+
 ### v1.4.2 · Windows
 
 - If a recording of up to two seconds produces the entire custom vocabulary, MoSheng retries once without hints before inserting text. Individual terms still use vocabulary hints.
@@ -219,7 +224,7 @@ hdiutil create -volname MoSheng -srcfolder dist/MoSheng.app -ov -format UDZO dis
 ### v1.4.0 · Windows
 
 - Right-click the tray icon to pause dictation and free GPU memory. The Chinese/English caret indicator stays active. Choose **Resume dictation** after your game.
-- Prism adds a microphone tray icon and bilingual settings. Double-click the tray icon to open Settings.
+- Double-click the microphone tray icon to open the bilingual settings window.
 - Compatible builds reuse the per-user Python runtime. Progressive recording uses fewer audio-buffer copies.
 
 ### v1.3.0
@@ -253,7 +258,7 @@ core/
   model_downloader.py    Model download manager
 ui/
   app.py                 App coordinator (tray + worker)
-  overlay_window.py      Audio overlay (QML Shader)
+  overlay_window.py      Audio overlay (Qt Quick)
   overlay.qml            QML scene
   settings_window.py     Settings window
   splash_screen.py       Splash screen
@@ -291,10 +296,10 @@ results/
 - 🔒 **声纹识别** — SpeechBrain ECAPA-TDNN 两级验证，只响应注册用户
 - 🔄 **多模型选择** — Qwen3-ASR-1.7B（精准）/ 0.6B（轻量）
 - 📖 **自定义词汇表** — CSV/TXT 导入 + 预置术语，提高专业词识别率
-- 🎨 **GPU Shader 可视化** — QML + GLSL 实时音频频谱动画
-- 🪟 **原生 UI** — 深色主题，平台原生特效
+- 🎨 **录音波形** — 悬针竖随音量从「墨块留白」麦克风旁出现，向右滚动。
+- 🪟 **原生 UI** — 设置和启动窗口使用纸白底色与「墨块留白」麦克风图标
 - 🌐 **中英双语** — 界面语言自动检测
-- **Windows 中英文输入提示** — 输入模式切换时，墨声直接读取当前窗口的输入法状态，在文本光标旁短暂显示 `中` 或 `EN`。应用未提供系统文本光标时，提示会显示在该屏幕的右下角。可在**设置 → 偏好 → 切换中英文输入时显示提示**中开关。
+- **Windows 输入模式指示器** — 光标旁的「飞白」图标用紫色毛笔表示中文输入，紫色钢笔尖表示中文输入法的英文模式。独立英文键盘使用同一枚钢笔尖，颜色为更亮的青绿。图标随输入位置的深浅背景调整配色。`中?` 表示已选中中文输入法，但暂时读不到它的模式。应用未提供可用光标位置时，切换焦点或输入模式会在当前窗口右下角短暂显示提示。可在**设置 → 偏好 → 显示输入模式指示器**中开关。
 - 🚀 **开机自启** — 一键开关
 - 📦 **一键安装** — 下载即用
 
@@ -420,6 +425,11 @@ uv run python main.py
 
 ## 更新日志
 
+### v1.4.3 · Windows
+
+- 设置、录音浮窗和系统图标统一使用「墨块留白」。录音时「悬针竖」波形向右滚动，光标旁的「飞白」图标区分三种输入状态。
+- 模型加载时可以把启动窗口最小化到任务栏，加载完成后窗口会自动关闭。
+
 ### v1.4.2 · Windows
 
 - 不超过 2 秒的录音若被识别成整份生词表，墨声会去掉提示再识别一次。单独说一个生词时，仍照常使用词表辅助识别。
@@ -431,7 +441,7 @@ uv run python main.py
 ### v1.4.0 · Windows
 
 - 右键托盘图标可暂停听写并释放显存，中英文光标提示继续工作。游戏结束后，点击「恢复听写」即可。
-- Prism 界面更新了麦克风图标和双语设置，双击托盘图标即可打开设置。
+- 双击麦克风托盘图标即可打开双语设置。
 - 依赖相同的版本可复用本机运行环境，渐进听写减少了音频缓冲区的重复复制。
 
 ### v1.3.0
